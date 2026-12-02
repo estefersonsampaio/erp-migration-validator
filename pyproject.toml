@@ -1,0 +1,29 @@
+[project]
+name = "erp-migration-validator"
+version = "0.1.0"
+description = "Validator for ERP data migrations (Dolibarr -> MySQL -> PostgreSQL) with simulated data"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+authors = [{ name = "Esteferson Sampaio" }]
+license = { text = "MIT" }
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/erp_migration_validator"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Generated data and reports (never commit)
+data/
+output/
+reports/
+
+# Docker volumes and local overrides
+docker-compose.override.yml
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# macOS / editors
+.DS_Store
+.idea/
+.vscode/
