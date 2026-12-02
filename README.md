@@ -59,6 +59,17 @@ Your data is kept. Start it again with the command from step 2. To delete everyt
 docker compose -f compose/docker-compose.yml down -v
 ```
 
+**6. Optional: add more simulated data**
+
+The demo company is tiny. To fill it with a realistic volume (300 customers, 48 products, 1,500 invoices with their lines and payments), you need [uv](https://docs.astral.sh/uv/) (a Python tool). Then:
+
+```bash
+uv sync
+uv run python -m erp_migration_validator.generator
+```
+
+It is safe to run again: the same command always produces exactly the same data (to get different data, add `--seed 7`, for example). The demo rows that came with Dolibarr are never touched. Add `--dry-run` to only count rows without writing anything. Refresh the browser and look at *Billing*.
+
 **Something not working?**
 
 | Symptom | What to do |
