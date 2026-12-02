@@ -1,0 +1,46 @@
+# Source ERP: Dolibarr + MariaDB with demo data.
+# Runs on any system with Docker (amd64 or arm64). Every value has a demo default,
+# so `docker compose -f compose/docker-compose.yml up -d` works without a .env file.
+name: erp-migration-validator
+
+services:
+  dolibarr-db:
+    image: mariadb:11.8
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DOLIBARR_DB_ROOT_PASSWORD:-change-me-too}
+      MARIADB_DATABASE: ${DOLIBARR_DB_NAME:-dolibarr}
+      MARIADB_USER: ${DOLIBARR_DB_USER:-dolibarr}
+      MARIADB_PASSWORD: ${DOLIBARR_DB_PASSWORD:-change-me}
+    ports:
+      - "127.0.0.1:${DOLIBARR_DB_PORT:-3306}:3306"
+    volumes:
+      - dolibarr-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  dolibarr:
+    image: dolibarr/dolibarr:latest
+    depends_on:
+      dolibarr-db:
+        condition: service_healthy
+    environment:
+      DOLI_DB_HOST: dolibarr-db
+      DOLI_DB_NAME: ${DOLIBARR_DB_NAME:-dolibarr}
+      DOLI_DB_USER: ${DOLIBARR_DB_USER:-dolibarr}
+      DOLI_DB_PASSWORD: ${DOLIBARR_DB_PASSWORD:-change-me}
+      DOLI_ADMIN_LOGIN: ${DOLIBARR_ADMIN_LOGIN:-admin}
+      DOLI_ADMIN_PASSWORD: ${DOLIBARR_ADMIN_PASSWORD:-change-me}
+      DOLI_URL_ROOT: http://localhost:${DOLIBARR_WEB_PORT:-8080}
+      DOLI_INSTALL_AUTO: "1"
+      DOLI_INIT_DEMO: "1"
+    ports:
+      - "127.0.0.1:${DOLIBARR_WEB_PORT:-8080}:80"
+    volumes:
+      - dolibarr-documents:/var/www/documents
+
+volumes:
+  dolibarr-db-data:
+  dolibarr-documents:

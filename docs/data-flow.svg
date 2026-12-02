@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="'Avenir Next','Helvetica Neue',Arial,sans-serif">
+  <title>erp-migration-validator: data flow</title>
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#1d1b1a"/>
+    </marker>
+    <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#d9482b"/>
+    </marker>
+  </defs>
+  <rect width="1600" height="900" fill="#f3ede2"/>
+
+  <!-- arrows (drawn first, boxes on top) -->
+  <g fill="none" stroke="#1d1b1a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M340 165 H470" marker-end="url(#ah)"/>
+    <path d="M750 165 H880" marker-end="url(#ah)"/>
+    <path d="M200 220 V375" marker-end="url(#ah)"/>
+    <path d="M1020 220 V375" marker-end="url(#ah)"/>
+    <path d="M610 650 V485" marker-end="url(#ah)"/>
+    <path d="M1160 430 H1230" marker-end="url(#ah)"/>
+  </g>
+  <g fill="none" stroke="#1d1b1a" stroke-width="4" stroke-dasharray="3 12" stroke-linecap="round">
+    <path d="M340 705 H470" marker-end="url(#ah)"/>
+  </g>
+  <g fill="none" stroke="#d9482b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M815 68 V160" stroke-dasharray="3 12" marker-end="url(#ar)"/>
+    <path d="M900 50 H1385 V110" stroke-dasharray="3 12" marker-end="url(#ar)"/>
+    <path d="M1385 220 V375" marker-end="url(#ar)"/>
+  </g>
+
+  <!-- sources and target -->
+  <g stroke="#1d1b1a" stroke-width="4" fill="#fbf8f1">
+    <rect x="60" y="110" width="280" height="110" rx="16"/>
+    <rect x="470" y="110" width="280" height="110" rx="16"/>
+    <rect x="880" y="110" width="280" height="110" rx="16"/>
+  </g>
+  <g stroke="#1d1b1a" stroke-width="4" fill="#fbf8f1" stroke-dasharray="14 10">
+    <rect x="60" y="650" width="280" height="110" rx="16"/>
+    <rect x="470" y="650" width="280" height="110" rx="16"/>
+  </g>
+
+  <!-- manifest -->
+  <rect x="1230" y="110" width="310" height="110" rx="16" fill="#fbf8f1" stroke="#d9482b" stroke-width="4" stroke-dasharray="14 10"/>
+
+  <!-- validator -->
+  <rect x="60" y="375" width="1100" height="110" rx="16" fill="#1d1b1a"/>
+  <!-- report -->
+  <rect x="1230" y="375" width="310" height="110" rx="16" fill="#d9482b"/>
+
+  <!-- defect injector pill -->
+  <rect x="725" y="32" width="180" height="36" rx="18" fill="#d9482b"/>
+  <text x="815" y="56" font-size="17" font-weight="700" fill="#f3ede2" text-anchor="middle" letter-spacing=".04em">DEFECT INJECTOR</text>
+
+  <!-- box text -->
+  <g fill="#1d1b1a" text-anchor="middle">
+    <text x="200" y="157" font-size="30" font-weight="700">Dolibarr ERP</text>
+    <text x="200" y="190" font-size="20" fill="#7a7268">MariaDB · simulated data</text>
+    <text x="610" y="157" font-size="30" font-weight="700">Migration</text>
+    <text x="610" y="190" font-size="20" fill="#7a7268">SQLAlchemy · full load</text>
+    <text x="1020" y="157" font-size="30" font-weight="700">Target</text>
+    <text x="1020" y="190" font-size="20" fill="#7a7268">PostgreSQL</text>
+    <text x="200" y="697" font-size="30" font-weight="700">Sales service</text>
+    <text x="200" y="730" font-size="20" fill="#7a7268">FastAPI · 429 and 500 errors</text>
+    <text x="610" y="697" font-size="30" font-weight="700">API extractor</text>
+    <text x="610" y="730" font-size="20" fill="#7a7268">retries · idempotent</text>
+  </g>
+  <g text-anchor="middle">
+    <text x="1385" y="157" font-size="30" font-weight="700" fill="#d9482b">Manifest</text>
+    <text x="1385" y="190" font-size="20" fill="#7a7268">what was planted</text>
+    <text x="610" y="437" font-size="34" font-weight="700" fill="#f3ede2" letter-spacing=".12em">VALIDATOR</text>
+    <text x="610" y="468" font-size="20" fill="#d8cfbf">YAML rules · counts · sums · checksums · referential integrity</text>
+    <text x="1385" y="427" font-size="30" font-weight="700" fill="#f3ede2">Report</text>
+    <text x="1385" y="460" font-size="22" font-weight="700" fill="#f3ede2">detected = planted</text>
+  </g>
+
+  <!-- small labels -->
+  <g font-size="17" font-weight="700" letter-spacing=".14em" fill="#7a7268">
+    <text x="60" y="95">PHASE 1</text>
+    <text x="470" y="95">PHASE 2</text>
+    <text x="880" y="95">PHASE 2</text>
+    <text x="1230" y="95">PHASE 2</text>
+    <text x="260" y="360">PHASE 3 · CHECKS BOTH HOPS AND BOTH SOURCES</text>
+    <text x="60" y="635">PHASE 4 · SECOND SOURCE</text>
+  </g>
+  <g font-size="17" font-weight="600" fill="#7a7268">
+    <text x="1395" y="300" text-anchor="start">compare</text>
+    <text x="210" y="300" text-anchor="start">source</text>
+    <text x="1030" y="300" text-anchor="start">target</text>
+    <text x="620" y="570" text-anchor="start">staging (MySQL)</text>
+  </g>
+
+  <!-- footer -->
+  <text x="60" y="860" font-size="20" font-weight="600" fill="#7a7268">erp-migration-validator · all data simulated · dashed black = Phase 4, not built yet</text>
+</svg>

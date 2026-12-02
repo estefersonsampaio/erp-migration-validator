@@ -16,6 +16,59 @@ ERP migrations fail quietly: duplicated customers, orphaned keys, swapped units,
 
 Everything runs with `docker compose`. All data is simulated. No real client data and no secrets in this repository.
 
+## Quick start: see the source ERP running
+
+No programming knowledge needed. You only need **Docker** (Docker Desktop on Mac or Windows, Docker Engine on Linux) installed and open.
+
+**1. Download the project**
+
+```bash
+git clone https://github.com/estefersonsampaio/erp-migration-validator.git
+cd erp-migration-validator
+```
+
+**2. Start the ERP**
+
+```bash
+docker compose -f compose/docker-compose.yml up -d
+```
+
+The first run downloads the images and installs Dolibarr with demo data. **Wait 2 to 3 minutes.** If the page below shows an error at first, wait a little and reload.
+
+**3. Open it in your browser**
+
+- Address: <http://localhost:8080>
+- User: `admin`
+- Password: `change-me`
+
+These are demo values for a local test lab. They are not secrets, and nothing is reachable from outside your computer.
+
+**4. What you should see**
+
+A small demo company with 27 third parties (customers and suppliers), 22 products, 6 invoices and 6 payments. Try *Third parties* and *Billing* in the menu. The database behind it has 444 tables.
+
+**5. Stop it**
+
+```bash
+docker compose -f compose/docker-compose.yml stop
+```
+
+Your data is kept. Start it again with the command from step 2. To delete everything and start from zero:
+
+```bash
+docker compose -f compose/docker-compose.yml down -v
+```
+
+**Something not working?**
+
+| Symptom | What to do |
+|---|---|
+| `Cannot connect to the Docker daemon` | Open Docker Desktop and wait until it says it is running. |
+| The page does not load | Wait 2 to 3 minutes, then reload. Check with `docker compose -f compose/docker-compose.yml ps`. |
+| `port is already allocated` | Another program uses port 8080. Run `DOLIBARR_WEB_PORT=8081 docker compose -f compose/docker-compose.yml up -d` and open port 8081 instead. |
+
+> **Resumen (ES):** instala y abre Docker, clona el repositorio, ejecuta el comando del paso 2, espera 2 o 3 minutos y entra en <http://localhost:8080> con usuario `admin` y contraseña `change-me` (valores de demostración). Para parar: `stop`; para borrar todo: `down -v`.
+
 ## Roadmap
 
 | Phase | Goal | Status |
