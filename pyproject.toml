@@ -11,6 +11,9 @@ dependencies = [
     "sqlalchemy>=2.1.9",
 ]
 
+[project.scripts]
+erpval = "erp_migration_validator.cli:main"
+
 [dependency-groups]
 dev = [
     "pytest>=8",
@@ -30,3 +33,5 @@ src = ["src", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not integration'"
+markers = ["integration: needs the Dolibarr database from compose/docker-compose.yml"]

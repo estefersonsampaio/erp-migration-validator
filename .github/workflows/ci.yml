@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Lint and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -q
+
+  docker:
+    name: Dolibarr in Docker on Linux (the project runs from scratch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync
+
+      - name: Start Dolibarr and MariaDB (same command as the README)
+        run: docker compose -f compose/docker-compose.yml up -d
+
+      - name: Wait until Dolibarr has installed its demo data
+        run: |
+          for i in $(seq 1 90); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -L http://localhost:8080/ || true)
+            n=$(docker compose -f compose/docker-compose.yml exec -T dolibarr-db \
+              mariadb -udolibarr -pchange-me dolibarr -N -e "select count(*) from llx_societe" 2>/dev/null || echo 0)
+            echo "attempt $i: web=$code third_parties=$n"
+            if [ "$code" = "200" ] && [ "${n:-0}" -ge 27 ]; then exit 0; fi
+            sleep 5
+          done
+          docker compose -f compose/docker-compose.yml logs --tail 80
+          exit 1
+
+      - name: Generate simulated data
+        run: uv run erpval generate
+
+      - name: Integrity checks on the generated data
+        run: uv run pytest -m integration -q
+
+      - name: Same seed gives the same data (second run)
+        run: uv run erpval generate && uv run pytest -m integration -q
+
+      - if: failure()
+        run: docker compose -f compose/docker-compose.yml logs --tail 100

@@ -47,10 +47,13 @@ def test_data_is_clean():
     payments = {r["rowid"] for r in rows["llx_paiement"]}
     assert all(r["fk_soc"] in customers for r in rows["llx_facture"])
     assert all(r["fk_soc"] in customers for r in rows["llx_societe_rib"])
-    assert all(r["fk_facture"] in invoices and r["fk_product"] in products
-               for r in rows["llx_facturedet"])
-    assert all(r["fk_facture"] in invoices and r["fk_paiement"] in payments
-               for r in rows["llx_paiement_facture"])
+    assert all(
+        r["fk_facture"] in invoices and r["fk_product"] in products for r in rows["llx_facturedet"]
+    )
+    assert all(
+        r["fk_facture"] in invoices and r["fk_paiement"] in payments
+        for r in rows["llx_paiement_facture"]
+    )
 
 
 def test_totals_add_up():
