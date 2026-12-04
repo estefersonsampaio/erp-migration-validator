@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="'Avenir Next','Helvetica Neue',Arial,sans-serif">
+<title>erp-migration-validator: source schema (8 of 444 tables)</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1d1b1a"/></marker><marker id="ar" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#d9482b"/></marker></defs>
+<rect width="1600" height="900" fill="#f3ede2"/>
+<text x="50" y="62" font-size="40" font-weight="700" fill="#1d1b1a">Source schema: 8 of Dolibarr's 444 tables</text>
+<text x="50" y="96" font-size="22" fill="#6b655d">Invoicing and finance. Arrows point from the child table to the parent it refers to. Counts: demo rows + generated rows.</text>
+<path d="M455 245 H318" fill="none" stroke="#1d1b1a" stroke-width="4" stroke-linecap="round" marker-end="url(#ah)"/>
+<text x="385.0" y="231" font-size="20" font-weight="600" text-anchor="middle" fill="#1d1b1a">fk_soc</text>
+<path d="M865 245 H728" fill="none" stroke="#1d1b1a" stroke-width="4" stroke-linecap="round" marker-end="url(#ah)"/>
+<text x="795.0" y="231" font-size="20" font-weight="600" text-anchor="middle" fill="#1d1b1a">fk_facture</text>
+<path d="M1135 245 H1272" fill="none" stroke="#d9482b" stroke-width="4" stroke-linecap="round" stroke-dasharray="3 12" marker-end="url(#ar)"/>
+<text x="1205.0" y="231" font-size="20" font-weight="600" text-anchor="middle" fill="#d9482b">fk_product</text>
+<path d="M180 515 V378" fill="none" stroke="#d9482b" stroke-width="4" stroke-linecap="round" stroke-dasharray="3 12" marker-end="url(#ar)"/>
+<text x="192" y="450" font-size="20" font-weight="600" text-anchor="start" fill="#d9482b">fk_soc</text>
+<path d="M590 515 V378" fill="none" stroke="#1d1b1a" stroke-width="4" stroke-linecap="round" marker-end="url(#ah)"/>
+<text x="602" y="450" font-size="20" font-weight="600" text-anchor="start" fill="#1d1b1a">fk_facture</text>
+<path d="M1410 375 V512" fill="none" stroke="#1d1b1a" stroke-width="4" stroke-linecap="round" marker-end="url(#ah)"/>
+<text x="1422" y="450" font-size="20" font-weight="600" text-anchor="start" fill="#1d1b1a">fk_unit</text>
+<path d="M725 645 H862" fill="none" stroke="#1d1b1a" stroke-width="4" stroke-linecap="round" marker-end="url(#ah)"/>
+<text x="795.0" y="631" font-size="20" font-weight="600" text-anchor="middle" fill="#1d1b1a">fk_paiement</text>
+<rect x="50" y="120" width="260" height="250" rx="16" fill="#fbf8f1" stroke="#1d1b1a" stroke-width="4"/>
+<text x="68" y="156" font-size="20" font-weight="600" fill="#d9482b">llx_societe</text>
+<text x="68" y="196" font-size="30" font-weight="700" fill="#1d1b1a">Third parties</text>
+<text x="68" y="234" font-size="22" fill="#1d1b1a">nom, email, siret</text>
+<text x="68" y="264" font-size="22" fill="#1d1b1a">fk_pays, town</text>
+<line x1="68" y1="312" x2="292" y2="312" stroke="#6b655d" stroke-width="2"/>
+<text x="68" y="346" font-size="22" fill="#6b655d">27 + 300 generated</text>
+<rect x="460" y="120" width="260" height="250" rx="16" fill="#fbf8f1" stroke="#1d1b1a" stroke-width="4"/>
+<text x="478" y="156" font-size="20" font-weight="600" fill="#d9482b">llx_facture</text>
+<text x="478" y="196" font-size="30" font-weight="700" fill="#1d1b1a">Invoices</text>
+<text x="478" y="234" font-size="22" fill="#1d1b1a">ref, datef</text>
+<text x="478" y="264" font-size="22" fill="#1d1b1a">fk_soc, total_ttc</text>
+<line x1="478" y1="312" x2="702" y2="312" stroke="#6b655d" stroke-width="2"/>
+<text x="478" y="346" font-size="22" fill="#6b655d">6 + 1,500 generated</text>
+<rect x="870" y="120" width="260" height="250" rx="16" fill="#fbf8f1" stroke="#1d1b1a" stroke-width="4"/>
+<text x="888" y="156" font-size="20" font-weight="600" fill="#d9482b">llx_facturedet</text>
+<text x="888" y="196" font-size="30" font-weight="700" fill="#1d1b1a">Invoice lines</text>
+<text x="888" y="234" font-size="22" fill="#1d1b1a">fk_facture</text>
+<text x="888" y="264" font-size="22" fill="#1d1b1a">fk_product, qty</text>
+<text x="888" y="294" font-size="22" fill="#1d1b1a">subprice, total_ht</text>
+<line x1="888" y1="312" x2="1112" y2="312" stroke="#6b655d" stroke-width="2"/>
+<text x="888" y="346" font-size="22" fill="#6b655d">9 + 3,773 generated</text>
+<rect x="1280" y="120" width="260" height="250" rx="16" fill="#fbf8f1" stroke="#1d1b1a" stroke-width="4"/>
+<text x="1298" y="156" font-size="20" font-weight="600" fill="#d9482b">llx_product</text>
+<text x="1298" y="196" font-size="30" font-weight="700" fill="#1d1b1a">Products</text>
+<text x="1298" y="234" font-size="22" fill="#1d1b1a">ref, label, price</text>
+<text x="1298" y="264" font-size="22" fill="#1d1b1a">fk_unit, weight</text>
+<line x1="1298" y1="312" x2="1522" y2="312" stroke="#6b655d" stroke-width="2"/>
+<text x="1298" y="346" font-size="22" fill="#6b655d">22 + 48 generated</text>
+<rect x="50" y="520" width="260" height="250" rx="16" fill="#fbf8f1" stroke="#1d1b1a" stroke-width="4"/>
+<text x="68" y="556" font-size="20" font-weight="600" fill="#d9482b">llx_societe_rib</text>
+<text x="68" y="596" font-size="30" font-weight="700" fill="#1d1b1a">Bank accounts</text>
+<text x="68" y="634" font-size="22" fill="#1d1b1a">iban_prefix, bic</text>
+<text x="68" y="664" font-size="22" fill="#1d1b1a">fk_soc</text>
+<line x1="68" y1="712" x2="292" y2="712" stroke="#6b655d" stroke-width="2"/>
+<text x="68" y="746" font-size="22" fill="#6b655d">8 + 300 generated</text>
+<rect x="460" y="520" width="260" height="250" rx="16" fill="#fbf8f1" stroke="#1d1b1a" stroke-width="4"/>
+<text x="478" y="556" font-size="20" font-weight="600" fill="#d9482b">llx_paiement_facture</text>
+<text x="478" y="596" font-size="30" font-weight="700" fill="#1d1b1a">Payment links</text>
+<text x="478" y="634" font-size="22" fill="#1d1b1a">fk_paiement</text>
+<text x="478" y="664" font-size="22" fill="#1d1b1a">fk_facture, amount</text>
+<line x1="478" y1="712" x2="702" y2="712" stroke="#6b655d" stroke-width="2"/>
+<text x="478" y="746" font-size="22" fill="#6b655d">6 + 1,550 generated</text>
+<rect x="870" y="520" width="260" height="250" rx="16" fill="#fbf8f1" stroke="#1d1b1a" stroke-width="4"/>
+<text x="888" y="556" font-size="20" font-weight="600" fill="#d9482b">llx_paiement</text>
+<text x="888" y="596" font-size="30" font-weight="700" fill="#1d1b1a">Payments</text>
+<text x="888" y="634" font-size="22" fill="#1d1b1a">ref, datep</text>
+<text x="888" y="664" font-size="22" fill="#1d1b1a">amount</text>
+<line x1="888" y1="712" x2="1112" y2="712" stroke="#6b655d" stroke-width="2"/>
+<text x="888" y="746" font-size="22" fill="#6b655d">6 + 1,550 generated</text>
+<rect x="1280" y="520" width="260" height="250" rx="16" fill="#fbf8f1" stroke="#1d1b1a" stroke-width="4"/>
+<text x="1298" y="556" font-size="20" font-weight="600" fill="#d9482b">llx_c_units</text>
+<text x="1298" y="596" font-size="30" font-weight="700" fill="#1d1b1a">Units</text>
+<text x="1298" y="634" font-size="22" fill="#1d1b1a">code, short_label</text>
+<text x="1298" y="664" font-size="22" fill="#1d1b1a">unit_type</text>
+<line x1="1298" y1="712" x2="1522" y2="712" stroke="#6b655d" stroke-width="2"/>
+<text x="1298" y="746" font-size="22" fill="#6b655d">37 reference rows</text>
+<path d="M50 835 H125" stroke="#1d1b1a" stroke-width="4" stroke-linecap="round" marker-end="url(#ah)"/>
+<text x="150" y="843" font-size="22" fill="#1d1b1a">Real foreign key: the database enforces it</text>
+<path d="M780 835 H855" stroke="#d9482b" stroke-width="4" stroke-linecap="round" stroke-dasharray="3 12" marker-end="url(#ar)"/>
+<text x="880" y="843" font-size="22" fill="#1d1b1a">Plain number: nobody enforces it, so it breaks silently</text>
+</svg>

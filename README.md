@@ -1,8 +1,10 @@
 # erp-migration-validator
 
-> **Resumen (ES):** Proyecto de portafolio en construcción. Simula la migración de datos de un ERP (Dolibarr sobre MariaDB) hacia PostgreSQL, introduce defectos conocidos de forma controlada y construye un **validador** que debe detectar exactamente lo que se plantó. Todo corre en Docker con datos simulados. Se construye en público, por fases.
+> **Resumen (ES):** Proyecto de portafolio en construcción (la Fase 1, el ERP de origen con sus datos, ya funciona). Simula la migración de datos de un ERP (Dolibarr sobre MariaDB) hacia PostgreSQL, introduce defectos conocidos de forma controlada y construye un **validador** que debe detectar exactamente lo que se plantó. Todo corre en Docker con datos simulados. Se construye en público, por fases.
 
-**Status: work in progress.** Nothing below is finished yet. Each phase is marked as done only when it exists and runs.
+[![CI](https://github.com/estefersonsampaio/erp-migration-validator/actions/workflows/ci.yml/badge.svg)](https://github.com/estefersonsampaio/erp-migration-validator/actions/workflows/ci.yml)
+
+**Status: work in progress.** Phase 1 (the source ERP and its data) is done and runs. The migration, the defect injector and the validator are the next phases. Each phase is marked as done only when it exists and runs, and the CI proves the setup from scratch on Linux.
 
 ## What it is
 
@@ -61,14 +63,14 @@ docker compose -f compose/docker-compose.yml down -v
 
 **6. Optional: add more simulated data**
 
-The demo company is tiny. To fill it with a realistic volume (300 customers, 48 products, 1,500 invoices with their lines and payments), you need [uv](https://docs.astral.sh/uv/) (a Python tool). Then:
+The demo company is tiny. To fill it with a realistic volume (300 customers, 48 products, 1,500 invoices with their 3,773 lines and 1,550 payments), you need [uv](https://docs.astral.sh/uv/) (a Python tool). Then:
 
 ```bash
 uv sync
-uv run python -m erp_migration_validator.generator
+uv run erpval generate
 ```
 
-It is safe to run again: the same command always produces exactly the same data (to get different data, add `--seed 7`, for example). The demo rows that came with Dolibarr are never touched. Add `--dry-run` to only count rows without writing anything. Refresh the browser and look at *Billing*.
+It is safe to run again: the same command always produces exactly the same data (for different data add `--seed 7`, for example). The demo rows that came with Dolibarr are never touched. Add `--dry-run` to only count rows without writing anything. Refresh the browser and look at *Billing*.
 
 **Something not working?**
 
@@ -80,12 +82,29 @@ It is safe to run again: the same command always produces exactly the same data 
 
 > **Resumen (ES):** instala y abre Docker, clona el repositorio, ejecuta el comando del paso 2, espera 2 o 3 minutos y entra en <http://localhost:8080> con usuario `admin` y contraseña `change-me` (valores de demostración). Para parar: `stop`; para borrar todo: `down -v`.
 
+## What data is in play
+
+Dolibarr has 444 tables; the project migrates the 8 that cover invoicing and finance. The generated data is clean on purpose, so that every error found later is one that was planted.
+
+![Source schema: 8 of Dolibarr's 444 tables](docs/source-schema.png)
+
+Details, column by column, and where each defect type will be planted: [docs/source-schema.md](docs/source-schema.md).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `uv run erpval --version` | Shows the version. |
+| `uv run erpval generate` | Fills the Dolibarr database with clean simulated data. Options: `--seed`, `--customers`, `--products`, `--invoices`, `--dry-run`. |
+
+More commands arrive with each phase (migrate, inject defects, validate).
+
 ## Roadmap
 
 | Phase | Goal | Status |
 |---|---|---|
-| 0 | Preparation: environment, repository, flow diagram | in progress |
-| 1 | Source ERP: Dolibarr + MariaDB in Docker, deterministic data generator, CLI base, CI | planned |
+| 0 | Preparation: environment, repository, flow diagram | **done** |
+| 1 | Source ERP: Dolibarr + MariaDB in Docker, deterministic data generator, CLI base, CI | **done** |
 | 2 | Migration with defects: PostgreSQL target, SQLAlchemy loader, defect injector and manifest | planned |
 | 3 | The validator: YAML rules, row counts, sums, checksums, referential integrity, HTML/Markdown report | planned |
 | 4 | Second source: simulated sales API (auth, pagination, rate limits, occasional 500s), extractor, cross-system rules, v1.0 | planned |
@@ -98,11 +117,19 @@ Python 3.12 (managed with `uv`), Docker Compose, Dolibarr, MariaDB, PostgreSQL, 
 
 ```bash
 uv sync
-uv run ruff check .
-uv run pytest
+uv run ruff check .          # lint
+uv run ruff format --check . # formatting
+uv run pytest                # unit tests (no database needed)
 ```
 
-The Docker setup and the one-command demo arrive in later phases.
+Integration tests run against the real Dolibarr database. Start it as in the quick start, then:
+
+```bash
+uv run erpval generate
+uv run pytest -m integration
+```
+
+The CI (GitHub Actions) does both on every push: first lint and unit tests, then a clean Linux machine that starts Dolibarr in Docker with the same command as this README, generates the data twice and checks it.
 
 ## License
 
