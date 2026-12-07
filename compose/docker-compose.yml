@@ -1,4 +1,4 @@
-# Source ERP: Dolibarr + MariaDB with demo data.
+# Source ERP (Dolibarr + MariaDB with demo data) and target database (PostgreSQL).
 # Runs on any system with Docker (amd64 or arm64). Every value has a demo default,
 # so `docker compose -f compose/docker-compose.yml up -d` works without a .env file.
 name: erp-migration-validator
@@ -41,6 +41,24 @@ services:
     volumes:
       - dolibarr-documents:/var/www/documents
 
+  # Target: PostgreSQL, where the migration lands (empty until `erpval create-target`).
+  target-db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ${TARGET_DB_USER:-target}
+      POSTGRES_PASSWORD: ${TARGET_DB_PASSWORD:-change-me}
+      POSTGRES_DB: ${TARGET_DB_NAME:-target}
+    ports:
+      - "127.0.0.1:${TARGET_DB_PORT:-5432}:5432"
+    volumes:
+      - target-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TARGET_DB_USER:-target} -d ${TARGET_DB_NAME:-target}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
 volumes:
   dolibarr-db-data:
   dolibarr-documents:
+  target-db-data:
