@@ -258,8 +258,13 @@ def inject(
     cfg: InjectorConfig = InjectorConfig(),
     target: Engine | None = None,
     manifest_path: Path | str = DEFAULT_MANIFEST,
+    baseline_findings: list[tuple] | None = None,
 ) -> dict:
-    """Plant the defects, write the manifest, return it. Everything in one transaction."""
+    """Plant the defects, write the manifest, return it. Everything in one transaction.
+
+    ``baseline_findings`` is the validator's photo of the clean copy, as (table, row id, column)
+    keys. It is stored in the manifest so the final comparison can ignore what was already there.
+    """
     target = target or create_engine(target_schema.target_url())
     manifest_path = Path(manifest_path)
     with target.begin() as conn:
@@ -288,6 +293,11 @@ def inject(
             "planted": {t: sum(d.type == t for d in defects) for t in DEFECT_TYPES},
             "defects": [{k: _json_safe(v) for k, v in asdict(d).items()} for d in defects],
         }
+        if baseline_findings is not None:
+            manifest["baseline_findings"] = sorted(
+                (list(k) for k in baseline_findings),
+                key=lambda k: (k[0], -1 if k[1] is None else k[1], k[2] or ""),
+            )
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
         manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         conn.execute(text(f"COMMENT ON SCHEMA {_SCHEMA} IS '{_MARKER} (seed {cfg.seed})'"))

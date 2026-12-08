@@ -1,0 +1,122 @@
+# The validator's rules. One block per rule; see docs/validator.md for how to write your own.
+# Table and column names are the PostgreSQL target names (docs/target-schema.md).
+rules:
+  # ---- Does everything that should have arrived, arrive unchanged? -------------------------
+  - id: same-row-counts
+    check: row_count
+    description: Each target table has as many rows as its source table.
+    tables: [unit, third_party, bank_account, product, invoice, invoice_line, payment, payment_invoice]
+
+  - id: same-money-totals
+    check: sum_equal
+    description: Invoice and payment totals are the same on both sides.
+    table: invoice
+    columns: [total_net, total_vat, total_gross]
+    tolerance: 0.005
+
+  - id: same-payment-totals
+    check: sum_equal
+    description: The total paid is the same on both sides.
+    table: payment
+    columns: [amount]
+    tolerance: 0.005
+
+  - id: same-table-fingerprints
+    check: checksum
+    description: Every migrated column has the same fingerprint on both sides.
+    tables: [unit, third_party, bank_account, product, invoice, invoice_line, payment, payment_invoice]
+    severity: warning
+
+  - id: units-unchanged-on-products
+    check: compare_values
+    description: The weight unit of each product arrives unchanged.
+    table: product
+    columns: [weight_unit]
+
+  - id: units-unchanged-on-lines
+    check: compare_values
+    description: The unit of each invoice line arrives unchanged.
+    table: invoice_line
+    columns: [unit_id]
+
+  # ---- Is the data valid on its own? ------------------------------------------------------
+  - id: customer-has-name
+    check: not_null
+    description: Every third party (customer or supplier) must have a name.
+    table: third_party
+    columns: [name]
+
+  - id: invoice-has-ref-and-date
+    check: not_null
+    description: Every invoice must have a reference number and a date.
+    table: invoice
+    columns: [ref, invoice_date]
+
+  - id: customer-is-unique
+    check: duplicates
+    description: No two third parties share the same name and business id.
+    table: third_party
+    columns: [name, business_id]
+
+  - id: iban-is-valid
+    check: iban_valid
+    description: Every IBAN passes the check-digit test.
+    table: bank_account
+    column: iban
+
+  # ---- Does every link point to a row that exists? ----------------------------------------
+  - id: bank-account-has-owner
+    check: references
+    description: Each bank account belongs to a third party that exists.
+    table: bank_account
+    column: third_party_id
+    parent: third_party
+
+  - id: invoice-has-customer
+    check: references
+    description: Each invoice belongs to a third party that exists.
+    table: invoice
+    column: third_party_id
+    parent: third_party
+
+  - id: line-has-invoice
+    check: references
+    description: Each invoice line belongs to an invoice that exists.
+    table: invoice_line
+    column: invoice_id
+    parent: invoice
+
+  - id: line-has-product
+    check: references
+    description: Each invoice line points to a product that exists.
+    table: invoice_line
+    column: product_id
+    parent: product
+
+  - id: line-has-unit
+    check: references
+    description: Each invoice line uses a unit that exists.
+    table: invoice_line
+    column: unit_id
+    parent: unit
+
+  - id: product-has-unit
+    check: references
+    description: Each product uses a unit that exists.
+    table: product
+    column: unit_id
+    parent: unit
+
+  - id: payment-link-has-payment
+    check: references
+    description: Each payment allocation points to a payment that exists.
+    table: payment_invoice
+    column: payment_id
+    parent: payment
+
+  - id: payment-link-has-invoice
+    check: references
+    description: Each payment allocation points to an invoice that exists.
+    table: payment_invoice
+    column: invoice_id
+    parent: invoice

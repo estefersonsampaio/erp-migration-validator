@@ -32,7 +32,7 @@ Options: `--duplicates N --orphans N --swapped-units N --invalid-ibans N --nulls
 
 ## The manifest
 
-`output/manifest.json` (ignored by git) holds the seed, the row counts before planting, how many defects of
+`output/manifest.json` (ignored by git) holds the seed, the row counts before planting, the **baseline photo** (what the validator already found on the clean copy), how many defects of
 each type, and one entry per defect:
 
 ```json

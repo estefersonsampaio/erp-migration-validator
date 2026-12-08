@@ -78,5 +78,17 @@ jobs:
       - name: The manifest is a valid record of what was planted
         run: python -c "import json; m = json.load(open('output/manifest.json')); assert len(m['defects']) == 25, m['planted']"
 
+      - name: The validator runs its rules on the damaged target
+        run: >-
+          uv run erpval validate &&
+          python -c "import json; d = json.load(open('output/findings.json')); n = [f for f in d['findings'] if f['row_id'] is None or f['row_id'] >= 10000]; assert len(n) == 31, len(n)" &&
+          test -s output/report.html && test -s output/report.md
+
+      - name: Detected = planted
+        run: uv run erpval compare
+
+      - name: The one-command demo, from the top
+        run: uv run erpval demo --seed 3
+
       - if: failure()
         run: docker compose -f compose/docker-compose.yml logs --tail 100

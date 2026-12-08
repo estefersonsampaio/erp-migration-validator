@@ -1,16 +1,30 @@
 """Command line entry point: ``erpval``.
 
-Commands so far: ``generate``, ``create-target``, ``migrate`` and ``inject``. The validator
-gets its own command in the next phase.
+Commands: ``generate``, ``create-target``, ``migrate``, ``inject``, ``validate``, ``compare``
+and ``demo`` (all of them in a row).
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
+import time
 from importlib.metadata import version
 
-from erp_migration_validator import generator, injector, migrate, target_schema
+from sqlalchemy import create_engine
+from sqlalchemy.exc import OperationalError
+
+from erp_migration_validator import (
+    checks,
+    compare,
+    generator,
+    injector,
+    migrate,
+    report,
+    rules,
+    target_schema,
+    validator,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -54,6 +68,31 @@ def build_parser() -> argparse.ArgumentParser:
     inj.add_argument(
         "--manifest", default=str(injector.DEFAULT_MANIFEST), help="where to write the manifest"
     )
+    inj.add_argument(
+        "--rules", default=str(rules.DEFAULT_RULES), help="rules used for the baseline photo"
+    )
+
+    val = commands.add_parser(
+        "validate", help="run the rules in a YAML file against the PostgreSQL target"
+    )
+    val.add_argument("--rules", default=str(rules.DEFAULT_RULES), help="rules file (YAML)")
+    val.add_argument(
+        "--output",
+        default=str(validator.DEFAULT_FINDINGS),
+        help="where to write the findings (the report files go in the same folder)",
+    )
+    cmp_ = commands.add_parser(
+        "compare", help="check that what the validator found is exactly what was planted"
+    )
+    cmp_.add_argument("--manifest", default=str(injector.DEFAULT_MANIFEST))
+    cmp_.add_argument("--findings", default=str(validator.DEFAULT_FINDINGS))
+    cmp_.add_argument("--output-dir", default="output", help="where to write comparison.json/.md")
+    demo = commands.add_parser(
+        "demo",
+        help="run everything in a row: generate, migrate, inject, validate, compare",
+    )
+    demo.add_argument("--seed", type=int, default=generator.GeneratorConfig().seed)
+    val.add_argument("--list-checks", action="store_true", help="show the available checks")
     return parser
 
 
@@ -81,6 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Migrated {sum(r.target_rows for r in results)} rows in one transaction.")
     elif args.command == "inject":
         try:
+            baseline = _baseline(args.rules)
             manifest = injector.inject(
                 injector.InjectorConfig(
                     seed=args.seed,
@@ -91,12 +131,148 @@ def main(argv: list[str] | None = None) -> int:
                     nulls=args.nulls,
                 ),
                 manifest_path=args.manifest,
+                baseline_findings=baseline,
             )
-        except injector.InjectionError as error:
+        except (injector.InjectionError, rules.RuleError) as error:
             print(f"erpval: {error}", file=sys.stderr)
             return 1
         print(f"{'defect type':22s} {'planted':>7s}")
         for kind, n in manifest["planted"].items():
             print(f"{kind:22s} {n:7d}")
         print(f"Planted {len(manifest['defects'])} defects. Manifest: {args.manifest}")
+    elif args.command == "validate":
+        return _validate(args)
+    elif args.command == "compare":
+        return _compare(args)
+    elif args.command == "demo":
+        return _demo(args)
     return 0
+
+
+def _unreachable() -> str | None:
+    """None if both databases answer, otherwise a message that says what to do."""
+    for name, url in (
+        ("Dolibarr", generator.database_url()),
+        ("PostgreSQL", target_schema.target_url()),
+    ):
+        try:
+            create_engine(url).connect().close()
+        except OperationalError:
+            return (
+                f"cannot reach the {name} database. Start the lab first:\n"
+                "  docker compose -f compose/docker-compose.yml up -d\n"
+                "and wait 2 to 3 minutes for Dolibarr to install itself."
+            )
+    return None
+
+
+def _demo(args) -> int:
+    """The whole experiment in one command. Stops at the first step that fails."""
+    problem = _unreachable()
+    if problem:
+        print(f"erpval: {problem}", file=sys.stderr)
+        return 2
+    size = generator.GeneratorConfig()
+    steps = [
+        (
+            "Generate clean simulated data in Dolibarr",
+            [
+                "generate",
+                "--seed",
+                str(args.seed),
+                "--customers",
+                str(size.customers),
+                "--products",
+                str(size.products),
+                "--invoices",
+                str(size.invoices),
+            ],
+        ),
+        ("Migrate it to PostgreSQL (a faithful copy)", ["migrate", "--reset"]),
+        (
+            "Photograph the clean copy, then plant known defects",
+            ["inject", "--seed", str(args.seed)],
+        ),
+        ("Run the validator rules", ["validate"]),
+        ("Compare: detected = planted?", ["compare"]),
+    ]
+    started = time.monotonic()
+    code = 0
+    for number, (title, argv) in enumerate(steps, 1):
+        print(f"\n[{number}/{len(steps)}] {title}")
+        code = main(argv)
+        if code not in (0, 1) or (code == 1 and argv[0] != "compare"):
+            print(f"erpval: step {number} failed (exit {code}), stopping.", file=sys.stderr)
+            return code
+    print(
+        f"\nDone in {time.monotonic() - started:.1f}s. Open output/report.html to see the report."
+    )
+    return code
+
+
+def _baseline(rules_path: str) -> list[tuple]:
+    """Photo of the clean copy: what the validator already finds before anything is planted."""
+    result = validator.run(
+        rules.load_rules(rules_path),
+        checks.Context(
+            create_engine(generator.database_url()), create_engine(target_schema.target_url())
+        ),
+    )
+    if result.failed_rules:
+        raise injector.InjectionError(
+            f"rule {result.failed_rules[0].rule.id!r} could not run: {result.failed_rules[0].error}"
+        )
+    return [f.key() for f in result.findings if f.row_id is not None]
+
+
+def _compare(args) -> int:
+    try:
+        result = compare.load(args.manifest, args.findings)
+    except FileNotFoundError as error:
+        print(
+            f"erpval: {error.filename} not found. Run `erpval inject` and `erpval validate`.",
+            file=sys.stderr,
+        )
+        return 2
+    print(f"{'defect type':22s} {'planted':>7s} {'detected':>8s}")
+    for row in result.by_type():
+        print(f"{row['type']:22s} {row['planted']:7d} {row['detected']:8d}")
+    json_path, md_path = compare.write(result, args.output_dir)
+    if result.ok:
+        print(f"detected = planted: all {len(result.planted)} defects found, nothing else.")
+    else:
+        print(
+            f"detected != planted: {len(result.missed)} missed, {len(result.unexpected)} unexpected."
+        )
+    print(f"Written: {json_path}, {md_path}")
+    return 0 if result.ok else 1
+
+
+def _validate(args) -> int:
+    if args.list_checks:
+        for spec in checks.CHECKS.values():
+            keys = ", ".join(spec.required + tuple(f"[{o}]" for o in spec.optional))
+            print(f"{spec.name:20s} {spec.summary}  (keys: {keys})")
+        return 0
+    try:
+        loaded = rules.load_rules(args.rules)
+    except rules.RuleError as error:
+        print(f"erpval: {error}", file=sys.stderr)
+        return 2
+    result_report = validator.run(
+        loaded,
+        checks.Context(
+            create_engine(generator.database_url()), create_engine(target_schema.target_url())
+        ),
+    )
+    print(f"{'rule':28s} {'check':14s} {'findings':>8s}")
+    for result in result_report.results:
+        shown = "ERROR" if result.error else len(result.findings)
+        print(f"{result.rule.id:28s} {result.rule.check:14s} {shown:>8}")
+        if result.error:
+            print(f"  {result.error}", file=sys.stderr)
+    path = result_report.write(args.output)
+    markdown, page = report.write_reports(result_report.to_dict(), path.parent)
+    print(f"{len(result_report.findings)} findings in {len(loaded)} rules.")
+    print(f"Written: {path}, {markdown}, {page}")
+    return 1 if result_report.failed_rules else 0

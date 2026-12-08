@@ -1,10 +1,10 @@
 # erp-migration-validator
 
-> **Resumen (ES):** Proyecto de portafolio en construcción (las Fases 1 y 2, el ERP de origen y la migración con defectos plantados, ya funcionan). Simula la migración de datos de un ERP (Dolibarr sobre MariaDB) hacia PostgreSQL, introduce defectos conocidos de forma controlada y construye un **validador** que debe detectar exactamente lo que se plantó. Todo corre en Docker con datos simulados. Se construye en público, por fases.
+> **Resumen (ES):** Proyecto de portafolio en construcción (las Fases 1 a 3 ya funcionan: el ERP de origen, la migración con defectos plantados y el validador, que encuentra exactamente los 25 defectos plantados). Simula la migración de datos de un ERP (Dolibarr sobre MariaDB) hacia PostgreSQL, introduce defectos conocidos de forma controlada y construye un **validador** que debe detectar exactamente lo que se plantó. Todo corre en Docker con datos simulados. Se construye en público, por fases.
 
 [![CI](https://github.com/estefersonsampaio/erp-migration-validator/actions/workflows/ci.yml/badge.svg)](https://github.com/estefersonsampaio/erp-migration-validator/actions/workflows/ci.yml)
 
-**Status: work in progress.** Phases 1 and 2 are done and run: the source ERP with its data, the migration to PostgreSQL and the defect injector. The validator and the second source are the next phases. Each phase is marked as done only when it exists and runs, and the CI proves the setup from scratch on Linux.
+**Status: work in progress.** Phases 1 to 3 are done and run: the source ERP with its data, the migration to PostgreSQL, the defect injector and the validator, which finds exactly the 25 planted defects (`uv run erpval demo`). The second source, a sales API, is the next phase. Each phase is marked as done only when it exists and runs, and the CI proves the setup from scratch on Linux.
 
 ## What it is
 
@@ -72,16 +72,34 @@ uv run erpval generate
 
 It is safe to run again: the same command always produces exactly the same data (for different data add `--seed 7`, for example). The demo rows that came with Dolibarr are never touched. Add `--dry-run` to only count rows without writing anything. Refresh the browser and look at *Billing*.
 
-**7. Optional: migrate and plant known errors**
+**7. Optional: run the whole experiment**
 
-With the data from step 6 in place, copy it to PostgreSQL and break 25 rows on purpose:
+With the lab running (step 2), one command does everything: it fills Dolibarr with simulated data, copies it to PostgreSQL, plants 25 known errors, runs the validator and checks that it found exactly those 25.
 
 ```bash
-uv run erpval migrate     # a faithful copy of 8 tables into PostgreSQL (about 9,100 rows)
-uv run erpval inject      # plants 25 known defects and writes output/manifest.json
+uv sync
+uv run erpval demo        # or: make demo
 ```
 
-Open `output/manifest.json` to see exactly what was planted. Run `uv run erpval migrate` again to get a clean copy back. The next phase adds the validator, which must find exactly these 25.
+It takes a couple of seconds and ends with:
+
+```text
+detected = planted: all 25 defects found, nothing else.
+```
+
+Open `output/report.html` in your browser to see the validator's report, and `output/manifest.json` to see exactly what was planted.
+
+Prefer to go one step at a time? These are the same steps, one by one:
+
+```bash
+uv run erpval generate    # clean simulated data in Dolibarr
+uv run erpval migrate     # a faithful copy of 8 tables into PostgreSQL (about 9,100 rows)
+uv run erpval inject      # photographs the clean copy, then plants 25 known defects
+uv run erpval validate    # runs 18 rules, writes output/report.html
+uv run erpval compare     # detected = planted?
+```
+
+Run `uv run erpval migrate` again at any time to get a clean copy back.
 
 **Something not working?**
 
@@ -122,12 +140,15 @@ How each one is planted, and the rules that keep the experiment honest: [docs/in
 | Command | What it does |
 |---|---|
 | `uv run erpval --version` | Shows the version. |
+| `uv run erpval demo` | Runs everything in a row: generate, migrate, inject, validate, compare. Option: `--seed`. Stops at the first step that fails. |
 | `uv run erpval generate` | Fills the Dolibarr database with clean simulated data. Options: `--seed`, `--customers`, `--products`, `--invoices`, `--dry-run`. |
 | `uv run erpval create-target` | Creates the empty tables in PostgreSQL. Option: `--reset`. (`migrate` does it for you.) |
 | `uv run erpval migrate` | Copies the 8 tables from Dolibarr to PostgreSQL, unchanged. Options: `--reset`, `--batch-size`. Details: [docs/migration.md](docs/migration.md). |
 | `uv run erpval inject` | Plants known defects in PostgreSQL and writes the manifest. Options: `--seed`, `--duplicates`, `--orphans`, `--swapped-units`, `--invalid-ibans`, `--nulls`, `--manifest`. |
+| `uv run erpval validate` | Runs the rules in `rules/default.yaml` against PostgreSQL and writes `output/findings.json` plus a readable report (`output/report.html` and `output/report.md`). Options: `--rules`, `--output`, `--list-checks`. Details: [docs/validator.md](docs/validator.md). |
+| `uv run erpval compare` | The final test: checks that what the validator found is exactly what was planted (*detected = planted*). Writes `output/comparison.md`. Exit code 1 if anything was missed or unexpected. |
 
-The validator command arrives in the next phase.
+The validator is being built in Phase 3: the engine, its eight checks, the report and the final detected-versus-planted comparison exist; a one-command demo ties it together.
 
 ## Roadmap
 
@@ -136,7 +157,7 @@ The validator command arrives in the next phase.
 | 0 | Preparation: environment, repository, flow diagram | **done** |
 | 1 | Source ERP: Dolibarr + MariaDB in Docker, deterministic data generator, CLI base, CI | **done** |
 | 2 | Migration with defects: PostgreSQL target, SQLAlchemy loader, defect injector and manifest | **done** |
-| 3 | The validator: YAML rules, row counts, sums, checksums, referential integrity, HTML/Markdown report | planned |
+| 3 | The validator: YAML rules, row counts, sums, checksums, referential integrity, HTML/Markdown report, detected = planted | **done** |
 | 4 | Second source: simulated sales API (auth, pagination, rate limits, occasional 500s), extractor, cross-system rules, v1.0 | planned |
 
 ## Stack
