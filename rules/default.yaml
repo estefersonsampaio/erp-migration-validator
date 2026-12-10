@@ -120,3 +120,36 @@ rules:
     table: payment_invoice
     column: invoice_id
     parent: invoice
+
+  # --- Between two systems: the sales API (copied by `erpval extract`) against the ERP --------
+  - id: sales-order-has-invoice
+    check: cross_reference
+    description: Each sales order points to an invoice that exists in the ERP.
+    staging_table: stg_sales_order
+    column: invoice_ref
+    source_table: llx_facture
+    source_column: ref
+
+  - id: sales-order-total-matches-invoice
+    check: cross_equal
+    description: A sales order has the same total as its ERP invoice.
+    staging_table: stg_sales_order
+    key: invoice_ref
+    column: total
+    source_table: llx_facture
+    source_key: ref
+    source_column: total_ttc
+
+  - id: sales-customer-known-to-erp
+    check: cross_reference
+    description: Each sales customer is a customer of the ERP (same tax id).
+    staging_table: stg_sales_customer
+    column: tax_id
+    source_table: llx_societe
+    source_column: siret
+
+  - id: sales-customer-unique
+    check: cross_unique
+    description: No company appears twice in the sales system (same tax id).
+    staging_table: stg_sales_customer
+    column: tax_id

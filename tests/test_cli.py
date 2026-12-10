@@ -78,12 +78,20 @@ def _fake_main(monkeypatch, codes=None):
     return calls
 
 
-def test_demo_runs_the_five_steps_in_order_with_the_same_seed(monkeypatch, capsys):
+def test_demo_runs_the_six_steps_in_order_with_the_same_seed(monkeypatch, capsys):
     calls = _fake_main(monkeypatch)
     assert main(["demo", "--seed", "7"]) == 0
-    assert [c[0] for c in calls] == ["generate", "migrate", "inject", "validate", "compare"]
-    assert calls[0][:3] == ["generate", "--seed", "7"] and calls[2] == ["inject", "--seed", "7"]
-    assert "[5/5]" in capsys.readouterr().out
+    assert [c[0] for c in calls] == [
+        "generate",
+        "migrate",
+        "extract",
+        "inject",
+        "validate",
+        "compare",
+    ]
+    assert calls[0][:3] == ["generate", "--seed", "7"]
+    assert calls[2] == ["extract", "--seed", "7"] and calls[3] == ["inject", "--seed", "7"]
+    assert "[6/6]" in capsys.readouterr().out
 
 
 def test_demo_stops_at_the_first_failing_step(monkeypatch, capsys):
@@ -113,3 +121,8 @@ def test_unreachable_message_names_the_docker_command(monkeypatch):
     monkeypatch.setenv("DOLIBARR_DB_PORT", "1")
     message = cli._unreachable()
     assert message and "docker compose" in message
+
+
+def test_extract_options_have_sensible_defaults():
+    args = build_parser().parse_args(["extract"])
+    assert args.url.startswith("http://") and args.page_size == 50 and args.token

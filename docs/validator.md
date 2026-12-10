@@ -51,6 +51,10 @@ comparison, so it can sit in a CI pipeline. If a database is not running it says
 command to start the lab. It works with any seed (`--seed 7`): the validator is checked against different data and
 different defects, not against one fixed example.
 
+## Rules between two systems
+
+Four rules compare the sales data (copied by `erpval extract`) with the ERP. They use three more checks, `cross_reference` (a value must exist in the ERP), `cross_equal` (the same thing must carry the same value, money to the cent) and `cross_unique` (no company twice). They compare against the **source** ERP, not the migrated copy: this is two systems agreeing, not a migration. See [sales-api.md](sales-api.md).
+
 ## Typos are caught before anything runs
 
 The file is checked first. A wrong check name, a table or column that does not exist, a missing or misspelled key or a
@@ -77,8 +81,8 @@ ones say "this table is not the same on both sides".
 | `sum_equal` | The total of a numeric column is the same on both sides. | money that changed |
 | `checksum` | A fingerprint of every migrated column matches. | any table that changed |
 
-The default file has 18 rules: 8 link checks (`references`), the two unit comparisons, the not-null and duplicate
-rules, the IBAN rule and the table-level checks. Each check is a small Python function registered under a name, so
+The default file has 22 rules: 8 link checks (`references`), the two unit comparisons, the not-null and duplicate
+rules, the IBAN rule, the table-level checks and four rules between the two systems (sales against ERP). Each check is a small Python function registered under a name, so
 adding one never changes the engine.
 
 ## The demo data is not clean, and that is expected
@@ -90,8 +94,8 @@ the manifest (next step) subtracts the baseline first.
 ## How it is checked
 
 On a clean copy, only the baseline shows up. After `erpval inject`, the row-level findings minus the baseline are
-exactly the 25 entries of the manifest, no more and no fewer. The table-level checks stay silent on a clean copy and
+exactly the 37 entries of the manifest, no more and no fewer. The table-level checks stay silent on a clean copy and
 notice the damage afterwards (for example, 5 extra rows in `third_party` are the 5 duplicates). Other tests cover the
 rules file (every kind of mistake), the runner (a broken rule is recorded and does not hide the others) and the command.
 
-> **Resumen (ES):** `erpval validate` ejecuta las reglas de un archivo YAML contra PostgreSQL y escribe los hallazgos en `output/findings.json` y un informe legible (`report.html` y `report.md`). Solo lee, nunca modifica. El archivo de reglas se valida antes de ejecutar (con sugerencias ante errores de escritura). Hay ocho comprobaciones que cubren los cinco tipos de defecto. Sobre una copia limpia solo aparecen los IBAN inválidos que ya traían los datos de demostración (la línea base); tras la inyección, los hallazgos menos la línea base son exactamente los 25 del manifiesto.
+> **Resumen (ES):** `erpval validate` ejecuta las reglas de un archivo YAML contra PostgreSQL y escribe los hallazgos en `output/findings.json` y un informe legible (`report.html` y `report.md`). Solo lee, nunca modifica. El archivo de reglas se valida antes de ejecutar (con sugerencias ante errores de escritura). Hay once comprobaciones (ocho para la migración y tres entre sistemas) que cubren los nueve tipos de defecto. Sobre una copia limpia solo aparecen los IBAN inválidos que ya traían los datos de demostración (la línea base); tras la inyección, los hallazgos menos la línea base son exactamente los 37 del manifiesto.

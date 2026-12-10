@@ -1,12 +1,13 @@
 [project]
 name = "erp-migration-validator"
-version = "0.1.0"
-description = "Validator for ERP data migrations (Dolibarr -> MySQL -> PostgreSQL) with simulated data"
+version = "1.0.0"
+description = "Validator for ERP data migrations (Dolibarr -> PostgreSQL) and for the agreement between two systems, with simulated data"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 authors = [{ name = "Esteferson Sampaio" }]
 license = { text = "MIT" }
 dependencies = [
+    "httpx>=0.29.0",
     "psycopg[binary]>=3.3.9",
     "pymysql>=1.2.4",
     "pyyaml>=6.0.4",
@@ -16,8 +17,15 @@ dependencies = [
 [project.scripts]
 erpval = "erp_migration_validator.cli:main"
 
+[project.optional-dependencies]
+sales = [
+    "fastapi>=0.165.1",
+    "uvicorn>=0.55.0",
+]
+
 [dependency-groups]
 dev = [
+    "fastapi>=0.165.1",
     "pytest>=8",
     "ruff>=0.6",
 ]
@@ -36,4 +44,5 @@ src = ["src", "tests"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-m 'not integration'"
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
 markers = ["integration: needs the Dolibarr database from compose/docker-compose.yml"]

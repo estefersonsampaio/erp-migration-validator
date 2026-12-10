@@ -57,11 +57,23 @@ jobs:
           done
           exit 1
 
+      - name: The simulated sales API answers (token, pages)
+        run: |
+          for i in $(seq 1 30); do curl -sf http://localhost:8000/health && break; sleep 2; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/customers)" = "401"
+          curl -sf --retry 8 --retry-all-errors --retry-delay 1 \
+            -H "Authorization: Bearer demo-token" "http://localhost:8000/orders?page_size=2" | grep -q '"total":1500'
+
       - name: Create the empty target tables
         run: uv run erpval create-target
 
       - name: Generate simulated data
         run: uv run erpval generate
+
+      - name: Extract the sales API into MySQL staging (with retries), twice
+        run: |
+          uv run erpval extract
+          uv run erpval extract
 
       - name: Migrate the source into PostgreSQL
         run: uv run erpval migrate
@@ -72,16 +84,16 @@ jobs:
       - name: Same seed gives the same data (second run)
         run: uv run erpval generate && uv run pytest -m integration -q
 
-      - name: Plant defects in the target and write the manifest
-        run: uv run erpval migrate && uv run erpval inject
+      - name: Plant defects (migration and sales) and write the manifest
+        run: uv run erpval generate && uv run erpval extract --seed 42 && uv run erpval migrate && uv run erpval inject
 
       - name: The manifest is a valid record of what was planted
-        run: python -c "import json; m = json.load(open('output/manifest.json')); assert len(m['defects']) == 25, m['planted']"
+        run: python -c "import json; m = json.load(open('output/manifest.json')); assert len(m['defects']) == 37, m['planted']"
 
       - name: The validator runs its rules on the damaged target
         run: >-
           uv run erpval validate &&
-          python -c "import json; d = json.load(open('output/findings.json')); n = [f for f in d['findings'] if f['row_id'] is None or f['row_id'] >= 10000]; assert len(n) == 31, len(n)" &&
+          python -c "import json; d = json.load(open('output/findings.json')); n = [f for f in d['findings'] if f['row_id'] is None or f['row_id'] >= 10000 or f['table'].startswith('stg_')]; assert len(n) == 43, len(n)" &&
           test -s output/report.html && test -s output/report.md
 
       - name: Detected = planted

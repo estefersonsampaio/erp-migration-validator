@@ -211,3 +211,85 @@ def checksum(rule: Rule, ctx: Context) -> Iterator[Finding]:
                 f"checksum {a} (source) != {b} (target): {changed} rows changed, "
                 f"{extra} extra, {missing} missing",
             )
+
+
+# ---------------------------------------------------------------------------------------------
+# Checks between two systems: the sales staging tables (copied from the API) against the ERP.
+# Both live in the MySQL server of Dolibarr, so each check is one query. The ERP side is the
+# SOURCE database (not the migrated copy): this compares two systems, not a migration.
+# ---------------------------------------------------------------------------------------------
+
+
+@check(
+    "cross_reference",
+    "Every value in a sales column must exist in a column of the ERP (for example an order's "
+    "invoice reference must be an invoice).",
+    required=("staging_table", "column", "source_table", "source_column"),
+)
+def cross_reference(rule: Rule, ctx: Context) -> Iterator[Finding]:
+    p = rule.params
+    sql = (
+        f"SELECT s.id, s.{p['column']} FROM {p['staging_table']} s "
+        f"WHERE NOT EXISTS (SELECT 1 FROM {p['source_table']} t "
+        f"WHERE t.{p['source_column']} = s.{p['column']}) ORDER BY s.id"
+    )
+    with _need_source(ctx).connect() as conn:
+        for row_id, value in conn.execute(text(sql)):
+            yield _finding(
+                rule,
+                p["staging_table"],
+                row_id,
+                p["column"],
+                f"{value!r} does not exist in the ERP ({p['source_table']}.{p['source_column']})",
+            )
+
+
+def _same(a, b) -> bool:
+    if isinstance(a, (Decimal, float)) or isinstance(b, (Decimal, float)):
+        cent = Decimal("0.01")  # money: equal to the cent
+        return Decimal(str(a)).quantize(cent) == Decimal(str(b)).quantize(cent)
+    return a == b
+
+
+@check(
+    "cross_equal",
+    "Rows that describe the same thing in both systems must carry the same value (money is "
+    "compared to the cent).",
+    required=("staging_table", "key", "column", "source_table", "source_key", "source_column"),
+)
+def cross_equal(rule: Rule, ctx: Context) -> Iterator[Finding]:
+    p = rule.params
+    sql = (
+        f"SELECT s.id, s.{p['column']}, t.{p['source_column']} FROM {p['staging_table']} s "
+        f"JOIN {p['source_table']} t ON t.{p['source_key']} = s.{p['key']} ORDER BY s.id"
+    )
+    with _need_source(ctx).connect() as conn:
+        for row_id, mine, theirs in conn.execute(text(sql)):
+            if not _same(mine, theirs):
+                yield _finding(
+                    rule,
+                    p["staging_table"],
+                    row_id,
+                    p["column"],
+                    f"{p['column']} is {mine} in sales but {theirs} in the ERP "
+                    f"({p['source_table']}.{p['source_column']})",
+                )
+
+
+@check(
+    "cross_unique",
+    "A sales column must not repeat (the later rows are reported): the same company twice.",
+    required=("staging_table", "column"),
+)
+def cross_unique(rule: Rule, ctx: Context) -> Iterator[Finding]:
+    p = rule.params
+    table, column = p["staging_table"], p["column"]
+    sql = (
+        "SELECT id, first_id FROM ("
+        f" SELECT id, FIRST_VALUE(id) OVER w AS first_id, ROW_NUMBER() OVER w AS n"
+        f" FROM {table} WINDOW w AS (PARTITION BY {column} ORDER BY id)"
+        ") d WHERE n > 1 ORDER BY id"
+    )
+    with _need_source(ctx).connect() as conn:
+        for row_id, first_id in conn.execute(text(sql)):
+            yield _finding(rule, table, row_id, None, f"same {column} as {table} {first_id}")

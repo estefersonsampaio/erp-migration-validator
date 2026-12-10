@@ -13,7 +13,7 @@ from sqlalchemy.exc import OperationalError
 from erp_migration_validator import injector, mapping, migrate, target_schema
 from erp_migration_validator.generator import ID_BASE, database_url, is_valid_iban
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("fresh_staging")]
 S = target_schema.SCHEMA
 
 
@@ -35,7 +35,7 @@ def planted(engines, tmp_path):
     source, target = engines
     migrate.migrate(source, target)
     path = tmp_path / "manifest.json"
-    return injector.inject(injector.InjectorConfig(), target, path), path
+    return injector.inject(injector.InjectorConfig(sales_defects=0), target, path), path
 
 
 def _norm(v):
@@ -124,7 +124,7 @@ def test_same_seed_gives_the_same_manifest(engines, tmp_path):
     for i in range(2):
         migrate.migrate(source, target)
         path = tmp_path / f"m{i}.json"
-        injector.inject(injector.InjectorConfig(seed=7), target, path)
+        injector.inject(injector.InjectorConfig(seed=7, sales_defects=0), target, path)
         texts.append(path.read_text())
     assert texts[0] == texts[1]
 
@@ -138,10 +138,10 @@ def test_the_manifest_file_matches_the_returned_manifest(planted):
 def test_a_second_injection_is_refused_until_the_next_migration(engines, planted, tmp_path):
     source, target = engines
     with pytest.raises(injector.InjectionError, match="already has planted defects"):
-        injector.inject(injector.InjectorConfig(), target, tmp_path / "again.json")
+        injector.inject(injector.InjectorConfig(sales_defects=0), target, tmp_path / "again.json")
     assert not (tmp_path / "again.json").exists()
     migrate.migrate(source, target)  # a fresh copy clears the marker
-    injector.inject(injector.InjectorConfig(), target, tmp_path / "again.json")
+    injector.inject(injector.InjectorConfig(sales_defects=0), target, tmp_path / "again.json")
 
 
 def test_a_failure_leaves_the_target_and_the_manifest_untouched(engines, monkeypatch, tmp_path):
@@ -160,8 +160,59 @@ def test_a_failure_leaves_the_target_and_the_manifest_untouched(engines, monkeyp
     monkeypatch.setattr(injector, "_apply", explode_midway)
     path = tmp_path / "manifest.json"
     with pytest.raises(injector.InjectionError, match="simulated"):
-        injector.inject(injector.InjectorConfig(), target, path)
+        injector.inject(injector.InjectorConfig(sales_defects=0), target, path)
     monkeypatch.undo()
     assert {t.target: _target_rows(target, t) for t in mapping.TABLES} == before
     assert not path.exists()
-    injector.inject(injector.InjectorConfig(), target, path)  # still possible afterwards
+    injector.inject(
+        injector.InjectorConfig(sales_defects=0), target, path
+    )  # still possible afterwards
+
+
+def test_sales_defects_are_in_the_staging_tables_as_the_manifest_says(engines, tmp_path):
+    source, target = engines
+    migrate.migrate(source, target)
+    manifest = injector.inject(injector.InjectorConfig(), target, tmp_path / "m.json")
+    sales = [d for d in manifest["defects"] if d["table"].startswith("stg_")]
+    assert len(sales) == 12 and manifest["planted"]["order_total_mismatch"] == 3
+    with source.connect() as conn:
+        for d in sales:
+            if d["type"] == "customer_duplicated_in_sales":
+                rows = conn.execute(
+                    text("SELECT tax_id FROM stg_sales_customer WHERE id IN (:a, :b)"),
+                    {"a": d["row_id"], "b": d["related_id"]},
+                ).all()
+                assert len(rows) == 2 and rows[0][0] == rows[1][0]
+            else:
+                value = conn.execute(
+                    text(f"SELECT {d['column']} FROM {d['table']} WHERE id = :id"),
+                    {"id": d["row_id"]},
+                ).scalar_one()
+                assert str(value) == str(d["after"])
+                assert str(value) != str(d["before"])
+
+
+def test_a_second_injection_is_refused_until_the_sales_data_is_copied_again(engines, tmp_path):
+    from erp_migration_validator import extractor
+
+    source, target = engines
+    migrate.migrate(source, target)
+    injector.inject(injector.InjectorConfig(), target, tmp_path / "m.json")
+    migrate.migrate(source, target)  # a clean target, but the staging tables still have defects
+    with pytest.raises(injector.InjectionError, match="erpval extract"):
+        injector.inject(injector.InjectorConfig(), target, tmp_path / "m2.json")
+    extractor.extract("http://127.0.0.1:8000", "demo-token", source, seed=42)
+    injector.inject(injector.InjectorConfig(), target, tmp_path / "m2.json")  # now it works
+
+
+def test_without_the_staging_tables_the_injector_says_what_to_run(engines, tmp_path):
+    source, target = engines
+    migrate.migrate(source, target)
+    with source.begin() as conn:
+        conn.execute(text("DROP TABLE stg_marker"))
+    try:
+        with pytest.raises(injector.InjectionError, match="erpval extract"):
+            injector.inject(injector.InjectorConfig(), target, tmp_path / "m.json")
+    finally:
+        with source.begin() as conn:
+            conn.execute(text("CREATE TABLE IF NOT EXISTS stg_marker (note VARCHAR(100))"))

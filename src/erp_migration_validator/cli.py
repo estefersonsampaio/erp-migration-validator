@@ -1,22 +1,25 @@
 """Command line entry point: ``erpval``.
 
-Commands: ``generate``, ``create-target``, ``migrate``, ``inject``, ``validate``, ``compare``
-and ``demo`` (all of them in a row).
+Commands: ``generate``, ``create-target``, ``migrate``, ``extract``, ``inject``, ``validate``,
+``compare`` and ``demo`` (all of them in a row).
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 from importlib.metadata import version
 
+import httpx
 from sqlalchemy import create_engine
 from sqlalchemy.exc import OperationalError
 
 from erp_migration_validator import (
     checks,
     compare,
+    extractor,
     generator,
     injector,
     migrate,
@@ -55,6 +58,23 @@ def build_parser() -> argparse.ArgumentParser:
     mig.add_argument("--reset", action="store_true", help="drop and recreate the target first")
     mig.add_argument("--batch-size", type=int, default=1000)
 
+    ext = commands.add_parser(
+        "extract", help="copy customers and orders from the sales API into MySQL staging tables"
+    )
+    ext.add_argument(
+        "--url", default=os.environ.get("SALES_API_URL", "http://127.0.0.1:8000"), help="sales API"
+    )
+    ext.add_argument(
+        "--token", default=os.environ.get("SALES_API_TOKEN", "demo-token"), help="API token"
+    )
+    ext.add_argument("--page-size", type=int, default=50, help="rows per request (at most 100)")
+    ext.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="first ask the service to rebuild its data for this seed (use the one of `generate`)",
+    )
+
     inj = commands.add_parser(
         "inject", help="plant known defects in the PostgreSQL target and write a manifest"
     )
@@ -65,6 +85,12 @@ def build_parser() -> argparse.ArgumentParser:
     inj.add_argument("--swapped-units", type=int, default=d.swapped_units, help="wrong units")
     inj.add_argument("--invalid-ibans", type=int, default=d.invalid_ibans, help="broken IBANs")
     inj.add_argument("--nulls", type=int, default=d.nulls, help="empty required fields")
+    inj.add_argument(
+        "--sales-defects",
+        type=int,
+        default=d.sales_defects,
+        help="per sales defect type, planted in the sales staging tables (0 plants none)",
+    )
     inj.add_argument(
         "--manifest", default=str(injector.DEFAULT_MANIFEST), help="where to write the manifest"
     )
@@ -118,6 +144,8 @@ def main(argv: list[str] | None = None) -> int:
         for r in results:
             print(f"{r.source:24s} {r.target:18s} {r.source_rows:7d} {r.target_rows:7d}")
         print(f"Migrated {sum(r.target_rows for r in results)} rows in one transaction.")
+    elif args.command == "extract":
+        return _extract(args)
     elif args.command == "inject":
         try:
             baseline = _baseline(args.rules)
@@ -129,6 +157,7 @@ def main(argv: list[str] | None = None) -> int:
                     swapped_units=args.swapped_units,
                     invalid_ibans=args.invalid_ibans,
                     nulls=args.nulls,
+                    sales_defects=args.sales_defects,
                 ),
                 manifest_path=args.manifest,
                 baseline_findings=baseline,
@@ -136,9 +165,9 @@ def main(argv: list[str] | None = None) -> int:
         except (injector.InjectionError, rules.RuleError) as error:
             print(f"erpval: {error}", file=sys.stderr)
             return 1
-        print(f"{'defect type':22s} {'planted':>7s}")
+        print(f"{'defect type':30s} {'planted':>7s}")
         for kind, n in manifest["planted"].items():
-            print(f"{kind:22s} {n:7d}")
+            print(f"{kind:30s} {n:7d}")
         print(f"Planted {len(manifest['defects'])} defects. Manifest: {args.manifest}")
     elif args.command == "validate":
         return _validate(args)
@@ -146,6 +175,29 @@ def main(argv: list[str] | None = None) -> int:
         return _compare(args)
     elif args.command == "demo":
         return _demo(args)
+    return 0
+
+
+def _extract(args) -> int:
+    try:
+        result = extractor.extract(args.url, args.token, page_size=args.page_size, seed=args.seed)
+    except extractor.ExtractionError as error:
+        print(f"erpval: {error}", file=sys.stderr)
+        return 1
+    except OperationalError:
+        print(
+            "erpval: cannot reach the MySQL database (Dolibarr's). Start the lab first.",
+            file=sys.stderr,
+        )
+        return 1
+    s = result.stats
+    print(f"{extractor.CUSTOMERS}: {result.customers} rows")
+    print(f"{extractor.ORDERS}: {result.orders} rows")
+    print(
+        f"{s.requests} requests, {s.retries} retries "
+        f"({s.rate_limited} too many requests, {s.server_errors} server errors, "
+        f"{s.network_errors} dropped connections), {s.waited:.1f} s waiting."
+    )
     return 0
 
 
@@ -163,6 +215,13 @@ def _unreachable() -> str | None:
                 "  docker compose -f compose/docker-compose.yml up -d\n"
                 "and wait 2 to 3 minutes for Dolibarr to install itself."
             )
+    try:
+        httpx.get(f"{os.environ.get('SALES_API_URL', 'http://127.0.0.1:8000')}/health", timeout=3)
+    except httpx.HTTPError:
+        return (
+            "cannot reach the sales API. Start it:\n"
+            "  docker compose -f compose/docker-compose.yml up -d sales-api"
+        )
     return None
 
 
@@ -189,6 +248,10 @@ def _demo(args) -> int:
             ],
         ),
         ("Migrate it to PostgreSQL (a faithful copy)", ["migrate", "--reset"]),
+        (
+            "Copy the sales API (second source) into staging tables",
+            ["extract", "--seed", str(args.seed)],
+        ),
         (
             "Photograph the clean copy, then plant known defects",
             ["inject", "--seed", str(args.seed)],
@@ -234,9 +297,9 @@ def _compare(args) -> int:
             file=sys.stderr,
         )
         return 2
-    print(f"{'defect type':22s} {'planted':>7s} {'detected':>8s}")
+    print(f"{'defect type':30s} {'planted':>7s} {'detected':>8s}")
     for row in result.by_type():
-        print(f"{row['type']:22s} {row['planted']:7d} {row['detected']:8d}")
+        print(f"{row['type']:30s} {row['planted']:7d} {row['detected']:8d}")
     json_path, md_path = compare.write(result, args.output_dir)
     if result.ok:
         print(f"detected = planted: all {len(result.planted)} defects found, nothing else.")
@@ -265,10 +328,10 @@ def _validate(args) -> int:
             create_engine(generator.database_url()), create_engine(target_schema.target_url())
         ),
     )
-    print(f"{'rule':28s} {'check':14s} {'findings':>8s}")
+    print(f"{'rule':36s} {'check':16s} {'findings':>8s}")
     for result in result_report.results:
         shown = "ERROR" if result.error else len(result.findings)
-        print(f"{result.rule.id:28s} {result.rule.check:14s} {shown:>8}")
+        print(f"{result.rule.id:36s} {result.rule.check:16s} {shown:>8}")
         if result.error:
             print(f"  {result.error}", file=sys.stderr)
     path = result_report.write(args.output)

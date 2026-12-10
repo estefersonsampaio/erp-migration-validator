@@ -13,7 +13,7 @@ from sqlalchemy.exc import OperationalError
 from erp_migration_validator import checks, injector, migrate, rules, target_schema, validator
 from erp_migration_validator.generator import ID_BASE, database_url
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("fresh_staging")]
 
 
 @pytest.fixture(scope="module")
@@ -50,7 +50,9 @@ def test_it_finds_exactly_what_was_planted_on_top_of_the_baseline(engines, tmp_p
     source, target = engines
     migrate.migrate(source, target)
     baseline = _row_level(_validate(source, target))
-    manifest = injector.inject(injector.InjectorConfig(), target, tmp_path / "m.json")
+    manifest = injector.inject(
+        injector.InjectorConfig(sales_defects=0), target, tmp_path / "m.json"
+    )
     planted = {(d["table"], d["row_id"], d["column"]): d["type"] for d in manifest["defects"]}
     detected = _row_level(_validate(source, target)) - baseline
     assert detected == set(planted)
@@ -61,7 +63,9 @@ def test_the_table_level_checks_notice_the_damage(engines, tmp_path):
     source, target = engines
     migrate.migrate(source, target)
     assert not [f for f in _validate(source, target).findings if f.row_id is None]
-    manifest = injector.inject(injector.InjectorConfig(), target, tmp_path / "m.json")
+    manifest = injector.inject(
+        injector.InjectorConfig(sales_defects=0), target, tmp_path / "m.json"
+    )
     table_level = [f for f in _validate(source, target).findings if f.row_id is None]
 
     counts = [f for f in table_level if f.rule_id == "same-row-counts"]
@@ -81,7 +85,7 @@ def test_the_command_writes_the_json_and_both_reports(engines, tmp_path):
 
     source, target = engines
     migrate.migrate(source, target)
-    injector.inject(injector.InjectorConfig(), target, tmp_path / "m.json")
+    injector.inject(injector.InjectorConfig(sales_defects=0), target, tmp_path / "m.json")
     assert main(["validate", "--output", str(tmp_path / "out" / "findings.json")]) == 0
     folder = tmp_path / "out"
     assert sorted(p.name for p in folder.iterdir()) == ["findings.json", "report.html", "report.md"]
@@ -105,9 +109,10 @@ def _cycle(engines, tmp_path, rules_path="rules/default.yaml"):
 def test_detected_equals_planted_end_to_end(engines, tmp_path):
     result, manifest_path, _ = _cycle(engines, tmp_path)
     assert result.ok, result.to_dict()
-    assert len(result.planted) == 25 and len(result.matched) == 25
+    assert len(result.planted) == 37 and len(result.matched) == 37  # 25 migration + 12 sales
     assert len(result.baseline) == 5  # the demo's invalid IBANs, photographed before planting
-    assert all(r["detected"] == r["planted"] == 5 for r in result.by_type())
+    assert all(r["detected"] == r["planted"] for r in result.by_type())
+    assert sorted(r["planted"] for r in result.by_type()) == [3, 3, 3, 3, 5, 5, 5, 5, 5]
     import json
 
     assert len(json.loads(manifest_path.read_text())["baseline_findings"]) == 5
@@ -159,5 +164,5 @@ def test_the_one_command_demo_ends_with_detected_equals_planted(engines, capsys)
 
     assert cli.main(["demo", "--seed", "5"]) == 0
     out = capsys.readouterr().out
-    assert "detected = planted: all 25 defects found" in out
+    assert "detected = planted: all 37 defects found" in out
     assert cli.main(["generate"]) == 0  # put the default data back for the other tests

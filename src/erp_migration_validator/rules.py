@@ -22,7 +22,12 @@ from pathlib import Path
 
 import yaml
 
-from erp_migration_validator import builtin_checks, checks, mapping  # noqa: F401 (registers the checks)
+from erp_migration_validator import (  # noqa: F401 (registers the checks)
+    builtin_checks,
+    checks,
+    extractor,
+    mapping,
+)
 
 DEFAULT_RULES = Path("rules/default.yaml")
 SEVERITIES = ("error", "warning")
@@ -71,8 +76,40 @@ def _validate(raw: dict, where: str) -> checks.Rule:
     return checks.Rule(rule_id, spec.name, raw["description"], severity, params)
 
 
+def _validate_cross_names(params: dict, where: str) -> None:
+    """Names in rules between two systems: sales staging tables and ERP tables."""
+    staging = params["staging_table"]
+    if staging not in extractor.COLUMNS:
+        raise RuleError(
+            f"{where}: unknown staging table {staging!r}.{_suggest(staging, extractor.COLUMNS)}"
+        )
+    for key in ("column", "key"):
+        if key in params and params[key] not in extractor.COLUMNS[staging]:
+            raise RuleError(
+                f"{where}: staging table {staging!r} has no column {params[key]!r}."
+                f"{_suggest(params[key], extractor.COLUMNS[staging])} "
+                f"Columns: {', '.join(extractor.COLUMNS[staging])}."
+            )
+    if "source_table" in params:
+        source = params["source_table"]
+        if source not in mapping.BY_SOURCE:
+            raise RuleError(
+                f"{where}: unknown ERP table {source!r}.{_suggest(source, mapping.BY_SOURCE)}"
+            )
+        known = [c.source for c in mapping.BY_SOURCE[source].columns]
+        for key in ("source_column", "source_key"):
+            if key in params and params[key] not in known:
+                raise RuleError(
+                    f"{where}: ERP table {source!r} has no column {params[key]!r}."
+                    f"{_suggest(params[key], known)} Columns: {', '.join(known)}."
+                )
+
+
 def _validate_names(params: dict, where: str) -> None:
     """Tables and columns must exist in the target (see mapping.py)."""
+    if "staging_table" in params:
+        _validate_cross_names(params, where)
+        return
     names = []
     for key in ("tables",):
         if key in params:

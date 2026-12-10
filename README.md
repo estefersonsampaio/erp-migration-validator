@@ -1,10 +1,10 @@
 # erp-migration-validator
 
-> **Resumen (ES):** Proyecto de portafolio en construcción (las Fases 1 a 3 ya funcionan: el ERP de origen, la migración con defectos plantados y el validador, que encuentra exactamente los 25 defectos plantados). Simula la migración de datos de un ERP (Dolibarr sobre MariaDB) hacia PostgreSQL, introduce defectos conocidos de forma controlada y construye un **validador** que debe detectar exactamente lo que se plantó. Todo corre en Docker con datos simulados. Se construye en público, por fases.
+> **Resumen (ES):** Proyecto de portafolio, versión 1.0. Simula la migración de datos de un ERP (Dolibarr sobre MariaDB) hacia PostgreSQL y añade una segunda fuente, un servicio de ventas simulado con API. Planta 37 defectos conocidos (25 en la migración y 12 entre los dos sistemas) y un **validador** con 22 reglas que debe encontrar exactamente esos 37, ni uno más ni uno menos (*detectado = plantado*). Todo corre en Docker, con datos simulados y con un solo comando: `uv run erpval demo`.
 
 [![CI](https://github.com/estefersonsampaio/erp-migration-validator/actions/workflows/ci.yml/badge.svg)](https://github.com/estefersonsampaio/erp-migration-validator/actions/workflows/ci.yml)
 
-**Status: work in progress.** Phases 1 to 3 are done and run: the source ERP with its data, the migration to PostgreSQL, the defect injector and the validator, which finds exactly the 25 planted defects (`uv run erpval demo`). The second source, a sales API, is the next phase. Each phase is marked as done only when it exists and runs, and the CI proves the setup from scratch on Linux.
+**Status: version 1.0, all four phases done.** The source ERP with its data, the migration to PostgreSQL, a second source (a simulated sales API), the defect injector and the validator, which finds exactly the 37 planted defects (`uv run erpval demo`). The CI proves the whole thing from scratch on a clean Linux machine on every push.
 
 ## What it is
 
@@ -14,7 +14,7 @@ ERP migrations fail quietly: duplicated customers, orphaned keys, swapped units,
 2. A **migration** loads the data into PostgreSQL (the **target**).
 3. A configurable **defect injector** plants known errors and writes a **manifest** of what it planted.
 4. A **validator** (the core of the project) runs rules against source and target, produces a report and checks it against the manifest: *detected = planted*.
-5. A second source, a simulated **sales service reached through an API**, is added so the validator also checks consistency between two systems.
+5. A second source, a simulated **sales service reached through an API** (token, pages, request limit, now and then a server error), is copied by an **extractor** into staging tables, so the validator also checks that the two systems agree.
 
 Everything runs with `docker compose`. All data is simulated. No real client data and no secrets in this repository.
 
@@ -35,7 +35,7 @@ cd erp-migration-validator
 docker compose -f compose/docker-compose.yml up -d
 ```
 
-This starts three things: Dolibarr (the ERP), its database, and an empty PostgreSQL database that the migration will use later. The first run downloads the images and installs Dolibarr with demo data. **Wait 2 to 3 minutes.** If the page below shows an error at first, wait a little and reload.
+This starts four things: Dolibarr (the ERP), its database, an empty PostgreSQL database that the migration will use later, and the simulated sales service. The first run downloads the images, builds the sales service and installs Dolibarr with demo data. **Wait 2 to 3 minutes.** If the page below shows an error at first, wait a little and reload.
 
 **3. Open it in your browser**
 
@@ -74,7 +74,7 @@ It is safe to run again: the same command always produces exactly the same data 
 
 **7. Optional: run the whole experiment**
 
-With the lab running (step 2), one command does everything: it fills Dolibarr with simulated data, copies it to PostgreSQL, plants 25 known errors, runs the validator and checks that it found exactly those 25.
+With the lab running (step 2), one command does everything: it fills Dolibarr with simulated data, copies it to PostgreSQL, copies the sales service's data too, plants 37 known errors (25 in the migration, 12 between the two systems), runs the validator and checks that it found exactly those 37.
 
 ```bash
 uv sync
@@ -84,7 +84,7 @@ uv run erpval demo        # or: make demo
 It takes a couple of seconds and ends with:
 
 ```text
-detected = planted: all 25 defects found, nothing else.
+detected = planted: all 37 defects found, nothing else.
 ```
 
 Open `output/report.html` in your browser to see the validator's report, and `output/manifest.json` to see exactly what was planted.
@@ -94,12 +94,13 @@ Prefer to go one step at a time? These are the same steps, one by one:
 ```bash
 uv run erpval generate    # clean simulated data in Dolibarr
 uv run erpval migrate     # a faithful copy of 8 tables into PostgreSQL (about 9,100 rows)
-uv run erpval inject      # photographs the clean copy, then plants 25 known defects
-uv run erpval validate    # runs 18 rules, writes output/report.html
+uv run erpval extract     # copies the sales API (second source) into staging tables
+uv run erpval inject      # photographs the clean copy, then plants 37 known defects
+uv run erpval validate    # runs 22 rules, writes output/report.html
 uv run erpval compare     # detected = planted?
 ```
 
-Run `uv run erpval migrate` again at any time to get a clean copy back.
+Run `uv run erpval migrate` and `uv run erpval extract` again at any time to get clean copies back.
 
 **Something not working?**
 
@@ -108,7 +109,8 @@ Run `uv run erpval migrate` again at any time to get a clean copy back.
 | `Cannot connect to the Docker daemon` | Open Docker Desktop and wait until it says it is running. |
 | The page does not load | Wait 2 to 3 minutes, then reload. Check with `docker compose -f compose/docker-compose.yml ps`. |
 | `erpval: this target already has planted defects` | Run `uv run erpval migrate` first (it gives a clean copy), then `inject` again. |
-| `connection refused` on `migrate` or `inject` | The databases are not up yet. Run `docker compose -f compose/docker-compose.yml ps` and wait until all three are running. |
+| `erpval: ... staging tables already have planted defects` | Run `uv run erpval extract` first (it gives a clean copy of the sales data), then `inject` again. |
+| `connection refused` on `migrate`, `extract` or `inject` | The lab is not up yet. Run `docker compose -f compose/docker-compose.yml ps` and wait until all four services are running. |
 | `port is already allocated` | Another program uses port 8080. Run `DOLIBARR_WEB_PORT=8081 docker compose -f compose/docker-compose.yml up -d` and open port 8081 instead. |
 
 > **Resumen (ES):** instala y abre Docker, clona el repositorio, ejecuta el comando del paso 2, espera 2 o 3 minutos y entra en <http://localhost:8080> con usuario `admin` y contraseña `change-me` (valores de demostración). Para parar: `stop`; para borrar todo: `down -v`.
@@ -119,11 +121,13 @@ Dolibarr has 444 tables; the project migrates the 8 that cover invoicing and fin
 
 ![Source schema: 8 of Dolibarr's 444 tables](docs/source-schema.png)
 
-Details, column by column, and where each defect type will be planted: [docs/source-schema.md](docs/source-schema.md).
+Details, column by column, and where each defect type is planted: [docs/source-schema.md](docs/source-schema.md).
+
+The second source is a simulated sales system with a web API (token, pages, request limit, now and then a server error): [docs/sales-api.md](docs/sales-api.md).
 
 ## The defect catalog
 
-These are the five errors the injector plants. They are the classic ways an ERP migration goes wrong without anyone noticing.
+These are the nine errors the injector plants: five in the migration, four between the two systems. They are the classic ways data goes wrong without anyone noticing.
 
 | Defect | In plain words | Real-life cause | What the validator will check |
 |---|---|---|---|
@@ -133,22 +137,32 @@ These are the five errors the injector plants. They are the classic ways an ERP 
 | Invalid IBAN | A bank account number that cannot be right | Typing errors, truncated fields | IBAN check digits (mod 97) |
 | Null in a required field | An invoice without a date or number | A field that was optional in one system and required in another | Required fields must not be empty |
 
-How each one is planted, and the rules that keep the experiment honest: [docs/injection.md](docs/injection.md).
+Four more only appear when two systems are compared, so they are planted in the sales data (3 of each):
+
+| Defect | In plain words | Real-life cause | What the validator checks |
+|---|---|---|---|
+| Order total differs | The sales order says 120.00, the ERP invoice says 95.00 | Price or discount changed in one system only | Same total on both sides, to the cent |
+| Order without invoice | A sales order points to an invoice that does not exist | An invoice was deleted or never created | Every order must find its invoice |
+| Customer unknown to the ERP | A sales customer has a tax id the ERP has never seen | A typo, or a customer that only exists in sales | Every sales customer must exist in the ERP |
+| Customer twice in sales | The same company appears twice in the sales system | Two sales reps created it separately | No company twice |
+
+A full run plants 25 + 12 = 37 defects. How each one is planted, and the rules that keep the experiment honest: [docs/injection.md](docs/injection.md).
 
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `uv run erpval --version` | Shows the version. |
-| `uv run erpval demo` | Runs everything in a row: generate, migrate, inject, validate, compare. Option: `--seed`. Stops at the first step that fails. |
+| `uv run erpval demo` | Runs everything in a row: generate, migrate, extract, inject, validate, compare. Option: `--seed`. Stops at the first step that fails. |
 | `uv run erpval generate` | Fills the Dolibarr database with clean simulated data. Options: `--seed`, `--customers`, `--products`, `--invoices`, `--dry-run`. |
 | `uv run erpval create-target` | Creates the empty tables in PostgreSQL. Option: `--reset`. (`migrate` does it for you.) |
 | `uv run erpval migrate` | Copies the 8 tables from Dolibarr to PostgreSQL, unchanged. Options: `--reset`, `--batch-size`. Details: [docs/migration.md](docs/migration.md). |
-| `uv run erpval inject` | Plants known defects in PostgreSQL and writes the manifest. Options: `--seed`, `--duplicates`, `--orphans`, `--swapped-units`, `--invalid-ibans`, `--nulls`, `--manifest`. |
+| `uv run erpval extract` | Copies customers and orders from the sales API into two staging tables in MySQL, trying again after 429 and 500 answers. Safe to run twice (same result). Options: `--url`, `--token`, `--page-size`, `--seed` (rebuild the service's data for that seed first). Details: [docs/sales-api.md](docs/sales-api.md). |
+| `uv run erpval inject` | Plants known defects in PostgreSQL and writes the manifest. Options: `--seed`, `--duplicates`, `--orphans`, `--swapped-units`, `--invalid-ibans`, `--nulls`, `--sales-defects`, `--manifest`. |
 | `uv run erpval validate` | Runs the rules in `rules/default.yaml` against PostgreSQL and writes `output/findings.json` plus a readable report (`output/report.html` and `output/report.md`). Options: `--rules`, `--output`, `--list-checks`. Details: [docs/validator.md](docs/validator.md). |
 | `uv run erpval compare` | The final test: checks that what the validator found is exactly what was planted (*detected = planted*). Writes `output/comparison.md`. Exit code 1 if anything was missed or unexpected. |
 
-The validator is being built in Phase 3: the engine, its eight checks, the report and the final detected-versus-planted comparison exist; a one-command demo ties it together.
+The validator has eleven checks (eight for the migration, three between two systems); the 22 rules that use them are in [rules/default.yaml](rules/default.yaml) and you can add your own in the same file.
 
 ## Roadmap
 
@@ -158,11 +172,11 @@ The validator is being built in Phase 3: the engine, its eight checks, the repor
 | 1 | Source ERP: Dolibarr + MariaDB in Docker, deterministic data generator, CLI base, CI | **done** |
 | 2 | Migration with defects: PostgreSQL target, SQLAlchemy loader, defect injector and manifest | **done** |
 | 3 | The validator: YAML rules, row counts, sums, checksums, referential integrity, HTML/Markdown report, detected = planted | **done** |
-| 4 | Second source: simulated sales API (auth, pagination, rate limits, occasional 500s), extractor, cross-system rules, v1.0 | planned |
+| 4 | Second source: simulated sales API (auth, pagination, rate limits, occasional 500s), extractor with retries, cross-system rules, v1.0 | **done** |
 
 ## Stack
 
-Python 3.12 (managed with `uv`), Docker Compose, Dolibarr, MariaDB, PostgreSQL, SQLAlchemy, psycopg, pytest, ruff, GitHub Actions.
+Python 3.12 (managed with `uv`), Docker Compose, Dolibarr, MariaDB, PostgreSQL, FastAPI, httpx, SQLAlchemy, psycopg, pytest, ruff, GitHub Actions.
 
 ## Development
 
@@ -173,14 +187,14 @@ uv run ruff format --check . # formatting
 uv run pytest                # unit tests (no database needed)
 ```
 
-Integration tests run against the real Dolibarr database. Start it as in the quick start, then:
+Integration tests run against the real databases and the sales service. Start the lab as in the quick start, then:
 
 ```bash
 uv run erpval generate
 uv run pytest -m integration
 ```
 
-The CI (GitHub Actions) does both on every push: first lint and unit tests, then a clean Linux machine that starts Dolibarr and PostgreSQL in Docker with the same command as this README, generates the data twice, migrates it, checks every row, plants the defects and checks the manifest.
+The CI (GitHub Actions) does both on every push: first lint and unit tests, then a clean Linux machine that starts everything in Docker with the same command as this README, generates the data twice, copies the sales API twice, migrates, checks every row, plants the defects, runs the validator and checks that detected = planted, and finally runs the one-command demo.
 
 ## License
 

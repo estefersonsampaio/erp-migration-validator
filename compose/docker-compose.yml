@@ -58,6 +58,23 @@ services:
       timeout: 5s
       retries: 30
 
+  # Second source: a simulated sales system with a web API (token, pages, request limit, now and
+  # then a 500). Its customers and orders match the ERP data on purpose.
+  sales-api:
+    build:
+      context: ..
+      dockerfile: sales-service/Dockerfile
+    environment:
+      SALES_API_TOKEN: ${SALES_API_TOKEN:-demo-token}
+      SALES_API_FAILURE_RATE: ${SALES_API_FAILURE_RATE:-0.05}
+    ports:
+      - "127.0.0.1:${SALES_API_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
 volumes:
   dolibarr-db-data:
   dolibarr-documents:
